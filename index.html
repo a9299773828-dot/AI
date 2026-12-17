@@ -32,8 +32,14 @@ const chat = document.getElementById("chat");
 const form = document.getElementById("form");
 const input = document.getElementById("input");
 
-// Наша история диалога — чтобы ИИ помнил разговор
-const history = [];
+// ===== ВПИШИ СВОЁ =====
+const API_KEY = "sk_57fe48d64925e7f7cf12c633a6c9b12d69949b1f2fb5a952";
+const MODEL = "deepseek-v4-pro-0813";
+// =======================
+
+const messages = [
+  { role: "system", content: "Ты дружелюбный ИИ-помощник для школьников. Отвечай по-русски, коротко и понятно." }
+];
 
 function add(text, cls) {
   const div = document.createElement("div");
@@ -49,20 +55,31 @@ form.onsubmit = async (e) => {
   if (!q) return;
   input.value = "";
   add(q, "user");
-  history.push("Пользователь: " + q);
+  messages.push({ role: "user", content: q });
   add("...думаю...", "bot");
 
-  // Собираем весь разговор в один запрос
-  const prompt = "Ты дружелюбный ИИ-помощник, отвечай по-русски, коротко и понятно. Разговор:\n" +
-    history.join("\n") + "\nОтвечай только на последнее сообщение пользователя.";
-
   try {
-    const resp = await fetch("https://text.pollinations.ai/" + encodeURIComponent(prompt) + "?model=openai");
-    const answer = await resp.text();
-    chat.lastChild.remove(); // убираем "...думаю..."
-    add(answer, "bot");
-    history.push("ИИ: " + answer);
-    if (history.length > 12) history.splice(0, 2); // не даём истории разрастись
+    const resp = await fetch("https://api.provod.ai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + API_KEY
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        messages: messages.slice(-10),
+        max_tokens: 500
+      })
+    });
+    const data = await resp.json();
+    chat.lastChild.remove();
+    if (data.choices && data.choices[0]) {
+      const answer = data.choices[0].message.content;
+      add(answer, "bot");
+      messages.push({ role: "assistant", content: answer });
+    } else {
+      add("Сервис ответил ошибкой: " + (data.error ? data.error.message : "неизвестно"), "bot");
+    }
   } catch (err) {
     chat.lastChild.remove();
     add("Не получилось связаться с ИИ. Попробуй ещё раз 🙈", "bot");
